@@ -206,6 +206,13 @@ TEST(ScenerySequencer, InitializeRejectsMalformedEntries)
         sequence(json::array({with("output", 1)})),
         sequence(json::array({with("output", "same.fits"), with("output", "same.fits")})),
         sequence(json::array({with("output", "same.fits"), with("output", "./same.fits")})),
+        sequence(json::array({with("repeat", 0)})),
+        sequence(json::array({with("repeat", -2)})),
+        sequence(json::array({with("repeat", 2.5)})),
+        sequence(json::array({with("repeat", "3")})),
+        // a numbered output of one entry is the output of another
+        sequence(json::array({with("output", "same_2.fits"), json{{"file", "a.fits"}, {"exposureTime", 1.0},
+                                                                  {"output", "same.fits"}, {"repeat", 3}}})),
     };
 
     for (const PixelConfig& cfg : bad)
@@ -245,6 +252,55 @@ TEST(ScenerySequencer, FailedInitializeKeepsThePreviousSequence)
 
     ASSERT_EQ(seq.size(), 2u);
     EXPECT_EQ(seq.getExposures()[1].cfg.getJson("flux"), json({{"file", "b.fits"}}));
+}
+
+TEST(ScenerySequencer, NumberedOutputIsPaddedToTheDigitsOfTheCount)
+{
+    EXPECT_EQ(ScenerySequencer::numberedOutput("exp.fits",        3,    9), "exp_3.fits");
+    EXPECT_EQ(ScenerySequencer::numberedOutput("exp.fits",        3,   10), "exp_03.fits");
+    EXPECT_EQ(ScenerySequencer::numberedOutput("exp.fits",       10,   10), "exp_10.fits");
+    EXPECT_EQ(ScenerySequencer::numberedOutput("exp.fits",        7, 1000), "exp_0007.fits");
+    EXPECT_EQ(ScenerySequencer::numberedOutput("dir/exp.fits",    1,   12), "dir/exp_01.fits");
+    EXPECT_EQ(ScenerySequencer::numberedOutput("exp.fits.gz",     2,   20), "exp_02.fits.gz");
+    EXPECT_EQ(ScenerySequencer::numberedOutput("exp.v2.fits",     2,    5), "exp.v2_2.fits");
+    EXPECT_EQ(ScenerySequencer::numberedOutput("exp",             2,    5), "exp_2");
+}
+
+TEST(ScenerySequencer, RepeatExpandsAnEntryIntoNumberedExposures)
+{
+    ScenerySequencer seq;
+    seq.initialize(sequence(json::array({
+        {{"file", "a.fits"}, {"exposureTime", 1.0}, {"output", "a.fits"}, {"repeat", 10}},
+        {{"file", "b.fits"}, {"exposureTime", 2.0}, {"repeat", 2}},                        // not saved
+        {{"file", "c.fits"}, {"exposureTime", 3.0}, {"output", "c.fits"}, {"repeat", 1}}   // no suffix
+    })));
+
+    ASSERT_EQ(seq.size(), 13u);
+    const auto& e = seq.getExposures();
+    for (size_t i = 0; i < e.size(); ++i)
+    {
+        EXPECT_EQ(e[i].index, i);
+        EXPECT_FALSE(e[i].cfg.has("repeat"));
+    }
+
+    for (size_t k = 0; k < 10; ++k)
+    {
+        EXPECT_EQ(e[k].entry,   0u);
+        EXPECT_EQ(e[k].repeat,  k);
+        EXPECT_EQ(e[k].nRepeat, 10u);
+        EXPECT_EQ(e[k].cfg.getJson("flux"), json({{"file", "a.fits"}}));
+    }
+    EXPECT_EQ(e[0].output, "a_01.fits");
+    EXPECT_EQ(e[9].output, "a_10.fits");
+
+    EXPECT_EQ(e[10].entry, 1u);
+    EXPECT_EQ(e[11].repeat, 1u);
+    EXPECT_TRUE(e[10].output.empty());
+    EXPECT_TRUE(e[11].output.empty());
+
+    EXPECT_EQ(e[12].entry,   2u);
+    EXPECT_EQ(e[12].nRepeat, 1u);
+    EXPECT_EQ(e[12].output,  "c.fits");
 }
 
 TEST(ScenerySequencer, DerivedClassReplacesTheTimingCheck)
@@ -340,6 +396,37 @@ TEST(ScenerySequencer, OutputsGoIntoTheOutputDirectory)
 
     std::filesystem::remove_all(dir);
     std::filesystem::remove(flux);
+}
+
+TEST(ScenerySequencer, RunSavesEveryRepetition)
+{
+    const size_t W = 4, H = 4;
+    const std::filesystem::path dir = "test_data/seq_repeat_dir";
+    std::filesystem::remove_all(dir);
+
+    DetectorSimulator<> det(W, H);
+    det.initialize(quietPixels());
+
+    ScenerySequencer seq;
+    seq.initialize(sequence(json::array({
+        {{"flux", 0.0}, {"exposureTime", 1.0}, {"output", "dark.fits"}, {"repeat", 3}}
+    })));
+    seq.setOutputDirectory(dir.string());
+    seq.run(det);
+
+    for (size_t k = 1; k <= 3; ++k)
+    {
+        const std::filesystem::path path = dir / ("dark_" + std::to_string(k) + ".fits");
+        ASSERT_TRUE(std::filesystem::exists(path)) << path;
+        const auto img = readImage(path.string());
+        ASSERT_TRUE(img);
+        EXPECT_NEAR(img->HDU().GetDoubleValueForKey("SEQIDX"), static_cast<double>(k), 1e-9);
+        EXPECT_NEAR(img->HDU().GetDoubleValueForKey("SEQNUM"), 3.0, 1e-9);
+        EXPECT_NEAR(img->HDU().GetDoubleValueForKey("REPIDX"), static_cast<double>(k), 1e-9);
+        EXPECT_NEAR(img->HDU().GetDoubleValueForKey("REPNUM"), 3.0, 1e-9);
+    }
+
+    std::filesystem::remove_all(dir);
 }
 
 TEST(ScenerySequencer, UniformFluxInsteadOfAFile)

@@ -94,6 +94,15 @@ namespace phot2pix
                                                 t.dump() + ".");
             }
 
+            size_t nRepeat = 1;
+            if (entry.contains("repeat"))
+            {
+                const json& r = entry["repeat"];
+                if (!r.is_number_integer() || r.get<long long>() < 1)
+                    throw std::invalid_argument(where + ": \"repeat\" must be an integer >= 1, not " + r.dump() + ".");
+                nRepeat = r.get<size_t>();
+            }
+
             std::string output;
             if (entry.contains("output"))
             {
@@ -101,24 +110,54 @@ namespace phot2pix
                 if (!o.is_string() || o.get<std::string>().empty())
                     throw std::invalid_argument(where + ": \"output\" must be a file name, not " + o.dump() + ".");
                 output = o.get<std::string>();
-                if (!outputs.insert(std::filesystem::path(output).lexically_normal().string()).second)
-                    throw std::invalid_argument(where + ": \"output\" '" + output + "' is the output of another exposure.");
             }
 
             json keys = entry;
             keys.erase("file");
             keys.erase("hdu");
             keys.erase("output");
+            keys.erase("repeat");
             keys["flux"] = source;
 
-            Exposure exposure{i, PixelConfig(keys), output};
+            Exposure exposure{exposures.size(), i, 0, nRepeat, PixelConfig(keys), output};
             try                              { _checkExposure(exposure); }
             catch (const std::exception& err) { throw std::invalid_argument(where + ": " + err.what()); }
 
-            exposures.push_back(std::move(exposure));
+            // One exposure per repetition, its output numbered when there are several.
+            for (size_t k = 0; k < nRepeat; ++k)
+            {
+                Exposure e = exposure;
+                e.index    = exposures.size();
+                e.repeat   = k;
+                if (!output.empty() && nRepeat > 1)
+                    e.output = numberedOutput(output, k + 1, nRepeat);
+                if (!e.output.empty() && !outputs.insert(std::filesystem::path(e.output).lexically_normal().string()).second)
+                    throw std::invalid_argument(where + ": \"output\" '" + e.output + "' is the output of another exposure.");
+                exposures.push_back(std::move(e));
+            }
         }
 
         m_exposures = std::move(exposures);
+    }
+
+    std::string ScenerySequencer::numberedOutput(const std::string& output, size_t number, size_t count)
+    {
+        const size_t      digits = std::to_string(count).size();
+        std::string       seq    = std::to_string(number);
+        seq.insert(0, digits > seq.size() ? digits - seq.size() : 0, '0');
+
+        // The suffix goes before the extension; a compression extension keeps the one before it
+        // ("exp.fits.gz" → "exp_01.fits.gz").
+        const std::filesystem::path path(output);
+        std::filesystem::path stem = path.stem();
+        std::string           ext  = path.extension().string();
+        static const std::set<std::string> compressed{".gz", ".fz", ".bz2", ".Z", ".zip"};
+        if (compressed.count(ext) && stem.has_extension())
+        {
+            ext  = stem.extension().string() + ext;
+            stem = stem.stem();
+        }
+        return (path.parent_path() / (stem.string() + "_" + seq + ext)).string();
     }
 
     void ScenerySequencer::_checkExposure(const Exposure& e) const
@@ -139,7 +178,9 @@ namespace phot2pix
         writeCards(image, {
             {"FLUX",   *e.cfg.card("flux"),    "[ph/s/pix] Input flux (value or file)"},
             {"SEQIDX", e.index + 1,            "Exposure number in the sequence (from 1)"},
-            {"SEQNUM", m_exposures.size(),     "Number of exposures in the sequence"}
+            {"SEQNUM", m_exposures.size(),     "Number of exposures in the sequence"},
+            {"REPIDX", e.repeat + 1,           "Repetition number of the entry (from 1)"},
+            {"REPNUM", e.nRepeat,              "Number of repetitions of the entry"}
         });
 
         const std::string path = outputPath(e);

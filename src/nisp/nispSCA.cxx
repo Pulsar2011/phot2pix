@@ -784,8 +784,19 @@ namespace nisp
         // linear response by default.
         {
             const std::valarray<double> fullWell = loadMap(cfg, "fullWell");
+            double meanFW = ((std::valarray<double>) fullWell[fullWell == fullWell]).sum() / static_cast<double>(((std::valarray<double>) fullWell[fullWell == fullWell]).size());   // ignore NaN
             for (size_t i = 0; i < fullWell.size(); ++i)
-                m_pixels[i].setFullWell(static_cast<float>(fullWell[i]));   // throws if not > 0
+            {
+                try
+                {
+                    m_pixels[i].setFullWell(static_cast<float>(fullWell[i]));   // throws if not > 0
+                }
+                catch (const std::out_of_range& e)
+                {
+                    std::cerr<< "SCA::initialize: pixel " << i << " "<<e.what()<<" Using the mean of the other pixels: " << meanFW << std::endl;
+                    m_pixels[i].setFullWell(static_cast<float>(meanFW));   // throws if not > 0
+                }
+            }
 
             for (size_t k = 0; k < nonlinearity::nParam; ++k)
             {

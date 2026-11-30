@@ -93,6 +93,9 @@ namespace nisp
             /// @throws std::invalid_argument if it is not > 0.
             void setFullWell(float fullWell)
             {
+                if (fullWell != fullWell)   // also rejects NaN
+                    throw std::out_of_range("Full well must be a number. FW=" + std::to_string(fullWell));
+                    
                 if (!(fullWell > 0.0f))   // also rejects NaN
                     throw std::invalid_argument("Full well must be positive. FW=" + std::to_string(fullWell));
                 m_fullWell = fullWell;

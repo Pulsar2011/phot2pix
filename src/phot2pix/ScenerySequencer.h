@@ -23,11 +23,16 @@
 ///   "output"        File the exposure is written to (replaced if it exists). Without it the
 ///                   exposure is simulated but not saved: it still counts for the effects that
 ///                   remember the past exposures (persistence).
+///   "repeat"        Number of times the exposure is taken in a row, integer >= 1. Default: 1.
+///                   When > 1, each output gets the suffix "_<n>", n from 1, zero-padded to the
+///                   digits of "repeat", before the extension: "exp.fits" with "repeat": 12 →
+///                   exp_01.fits … exp_12.fits.
 /// @endverbatim
 ///
 /// Each exposure is saved as soon as it is simulated, so only one is in memory at a time, with
 /// the cards FLUX ("file.fits[hdu]" or the uniform value), SEQIDX (its number, from 1) and SEQNUM
-/// (number of exposures in the sequence).
+/// (number of exposures in the sequence, repetitions included), REPIDX (its repetition, from 1)
+/// and REPNUM (the entry's "repeat").
 ///
 /// A detector family derives from ScenerySequencer to accept its own keys (_checkExposure())
 /// and adds a run() for its own detector, which calls that detector's exposure function
@@ -73,12 +78,21 @@ namespace phot2pix
         /// @brief One entry of the "flux" array.
         struct Exposure
         {
-            size_t      index;   ///< position in the "flux" array, from 0
+            size_t      index;   ///< position in the sequence (repetitions expanded), from 0
+            size_t      entry;   ///< position of its entry in the "flux" array, from 0
+            size_t      repeat;  ///< repetition of that entry, from 0
+            size_t      nRepeat; ///< the entry's "repeat" (1 when absent)
             PixelConfig cfg;     ///< the entry's keys, "file" / "hdu" replaced by "flux" = {"file", "hdu"}
                                  ///< (or "flux" = the uniform value): the forms
                                  ///< DetectorSimulator::loadMap(cfg, "flux") and cfg.card("flux") read
-            std::string output;  ///< the entry's "output"; empty → not saved
+            std::string output;  ///< the entry's "output", numbered if repeated (see numberedOutput());
+                                 ///< empty → not saved
         };
+
+        /// @brief Output of repetition number of count: "_" + number, zero-padded to the digits of
+        ///        count, inserted before the extension ("exp.fits", 7, 120 → "exp_007.fits").
+        /// @details A compression extension keeps the one before it ("exp.fits.gz" → "exp_007.fits.gz").
+        static std::string numberedOutput(const std::string& output, size_t number, size_t count);
 
         /// @brief Empty sequence: call initialize().
         ScenerySequencer() = default;
