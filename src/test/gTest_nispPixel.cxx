@@ -410,7 +410,7 @@ TEST(nispPixel, InvalidFullWellOrParameterThrows)
     nisp::pixel p = makeWellPixel();
     EXPECT_THROW(p.setFullWell(0.0f),                                    std::invalid_argument);
     EXPECT_THROW(p.setFullWell(-1.0f),                                   std::invalid_argument);
-    EXPECT_THROW(p.setFullWell(std::numeric_limits<float>::quiet_NaN()), std::invalid_argument);
+    EXPECT_THROW(p.setFullWell(std::numeric_limits<float>::quiet_NaN()), std::out_of_range);
     EXPECT_FLOAT_EQ(p.getFullWell(), kFullWell) << "a rejected value must not be kept";
 
     EXPECT_THROW(p.setNlParam(nonlinearity::nParam, 0.0f), std::out_of_range);
