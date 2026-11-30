@@ -784,7 +784,17 @@ namespace nisp
         // linear response by default.
         {
             const std::valarray<double> fullWell = loadMap(cfg, "fullWell");
-            double meanFW = ((std::valarray<double>) fullWell[fullWell == fullWell]).sum() / static_cast<double>(((std::valarray<double>) fullWell[fullWell == fullWell]).size());   // ignore NaN
+            // Mean of the pixels that have a full well (NaN ignored). valarray::sum() is undefined on an
+            // empty array (libstdc++ reads past the end): nothing to average without a "fullWell" key.
+            double meanFW = 0.0;
+            if (fullWell.size() > 0)
+            {
+                const std::valarray<double> valid = fullWell[fullWell == fullWell];
+                if (valid.size() == 0)
+                    throw std::invalid_argument("SCA::initialize: the \"fullWell\" map has no valid (non-NaN) pixel.");
+                meanFW = valid.sum() / static_cast<double>(valid.size());
+            }
+            size_t nReplaced = 0;
             for (size_t i = 0; i < fullWell.size(); ++i)
             {
                 try
@@ -793,10 +803,15 @@ namespace nisp
                 }
                 catch (const std::out_of_range& e)
                 {
-                    std::cerr<< "SCA::initialize: pixel " << i << " "<<e.what()<<" Using the mean of the other pixels: " << meanFW << std::endl;
+                    std::cerr << "\rSCA::initialize: pixel " << i << " " << e.what()
+                              << " Using the mean of the other pixels: " << meanFW << "\033[K" << std::flush;
                     m_pixels[i].setFullWell(static_cast<float>(meanFW));   // throws if not > 0
+                    ++nReplaced;
                 }
             }
+            if (nReplaced > 0)
+                std::cerr << "\rSCA::initialize: " << nReplaced << " pixels without a valid full well set to "
+                          << meanFW << "\033[K" << std::endl;
 
             for (size_t k = 0; k < nonlinearity::nParam; ++k)
             {

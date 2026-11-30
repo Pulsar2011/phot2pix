@@ -2,6 +2,26 @@
 
 Notable changes of phot2pix, most recent first. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). No version has been tagged yet: the changes that are already in the repository are listed by date.
 
+## 2026-11-30
+
+### Added
+
+- **Repeated exposures in a sequence:** `"repeat": N` in an entry of the `"flux"` array takes that exposure N times in a row (an integer ≥ 1, 1 by default). When N > 1, each output gets the suffix `_<n>` before its extension, numbered from 1 and zero-padded to the number of digits of N: `"output": "dark.fits", "repeat": 12` gives `dark_01.fits` … `dark_12.fits`. A compression extension keeps the one before it (`exp.fits.gz` → `exp_02.fits.gz`). `initialize()` rejects an invalid `repeat`, and a numbered output that is also the output of another exposure. The entry is checked once, then expanded, so `run()` of every detector family, persistence and the exposure list of `nispSimulator` see the N exposures.
+- New header cards on each exposure of a sequence: `REPIDX` (repetition of its entry, from 1) and `REPNUM` (the entry's `repeat`).
+- `ScenerySequencer::Exposure` has new fields: `entry` (position of the entry in the `"flux"` array), `repeat` (from 0) and `nRepeat`. The new static function `ScenerySequencer::numberedOutput(output, number, count)` builds the numbered file names.
+- `nisp::SCA`: the NaN pixels of a `"fullWell"` map, where the full well could not be measured, are given the mean full well of the other pixels instead of stopping `initialize()`. Each one is reported on the same line of `stderr`, followed by the number of pixels replaced. A map with no valid pixel at all is rejected.
+- Tests: `numberedOutput()`, the expansion of `repeat`, its invalid values and output clashes, and a run that writes the numbered files with their cards (`gTest_scenerySequencer`).
+
+### Changed
+
+- `nisp::pixel::setFullWell()` throws `std::out_of_range` for NaN, instead of `std::invalid_argument`. Zero and negative values still throw `std::invalid_argument`.
+- `ScenerySequencer::Exposure::index` is the position of the exposure in the sequence, repetitions included. It used to be the position of the entry in the `"flux"` array, which is now `entry`. Both are the same without `repeat`.
+- `SEQIDX` and `SEQNUM` count every exposure, repetitions included.
+
+### Fixed
+
+- Segmentation fault in `nisp::SCA::initialize()` with libstdc++ (Linux) when the configuration had no `"fullWell"` key. The mean full well was computed with `std::valarray::sum()` on the empty map, which is undefined behaviour. It is now computed only when a map is given.
+
 ## 2026-11-28
 
 ### Added
