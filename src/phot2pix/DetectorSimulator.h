@@ -1130,7 +1130,7 @@ namespace phot2pix
         void writeInputCards(DSL::FITScube& image) const { writeCards(image, m_inputCards); }
 #pragma endregion
 
-#pragma region - named map setters (protected — use initialize() from public API)
+#pragma region - named map setters (protected - use initialize() from public API)
     protected:
         /// @brief Set the gain of every pixel (e-/ADU). @throws std::invalid_argument on a wrong size or value.
         void setGainMap(std::span<const double> gains)
