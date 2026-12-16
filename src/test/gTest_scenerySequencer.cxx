@@ -174,6 +174,17 @@ TEST(ScenerySequencer, InitializeReadsEveryEntry)
     EXPECT_EQ(std::get<std::string>(*e[2].cfg.card("flux")), "c.fits");
 }
 
+TEST(ScenerySequencer, MissingFluxDefaultsToZero)
+{
+    ScenerySequencer seq;
+    seq.initialize(sequence(json::array({json{{"exposureTime", 1.0}}})));
+
+    const auto& e = seq.getExposures();
+    ASSERT_EQ(e.size(), 1u);
+    ASSERT_TRUE(e[0].cfg.has("flux"));
+    EXPECT_DOUBLE_EQ(e[0].cfg.getAsDouble("flux"), 0.0);
+}
+
 TEST(ScenerySequencer, InitializeRejectsMalformedEntries)
 {
     const json ok = {{"file", "a.fits"}, {"exposureTime", 1.0}};
@@ -186,7 +197,7 @@ TEST(ScenerySequencer, InitializeRejectsMalformedEntries)
         PixelConfig(json{{"flux", {{"file", "a.fits"}}}}),     // an object, not an array
         sequence(json::array()),                               // empty
         sequence(json::array({"a.fits"})),                     // an entry that is not an object
-        sequence(json::array({without("file")})),
+        sequence(json::array({json{{"hdu", 2}, {"exposureTime", 1.0}}})),   // "hdu" without "file"
         sequence(json::array({with("file", "")})),
         sequence(json::array({with("file", 3)})),
         sequence(json::array({with("hdu", 0)})),

@@ -49,19 +49,17 @@ namespace phot2pix
                                             "\"output\"}, not " + entry.dump() + ".");
 
             // Flux: a FITS image {"file": path[, "hdu": h]} or a uniform value, the forms
-            // DetectorSimulator::loadMap() reads.
+            // DetectorSimulator::loadMap() reads. Neither given: a uniform flux of 0 (dark).
             const bool hasFile    = entry.contains("file");
             const bool hasUniform = entry.contains("flux");
             if (hasFile && hasUniform)
                 throw std::invalid_argument(where + ": give the flux either as a FITS image (\"file\") or as a uniform "
                                             "\"flux\" (ph/s/pixel), not both.");
-            if (!hasFile && !hasUniform)
-                throw std::invalid_argument(where + ": no flux, give a FITS image (\"file\") or a uniform \"flux\" (ph/s/pixel).");
 
             json source;
-            if (hasUniform)
+            if (!hasFile)
             {
-                source = entry["flux"];
+                source = hasUniform ? entry["flux"] : json(0.0);
                 if (!source.is_number() || !(source.get<double>() >= 0.0))
                     throw std::invalid_argument(where + ": \"flux\" must be a number of photons/s/pixel >= 0, not " +
                                                 source.dump() + ".");

@@ -17,7 +17,8 @@
 ///                   (see DetectorSimulator::toMatrix()).
 ///   "hdu"           HDU index (1 = primary) or EXTNAME of "file". Default: 1.
 ///   "flux"          Uniform flux (photons/s/pixel, >= 0) applied to every pixel, instead of
-///                   "file" (e.g. 0 for a dark exposure). Exactly one of "file" or "flux".
+///                   "file". At most one of "file" or "flux"; neither means a flux of 0
+///                   (a dark exposure).
 ///   "exposureTime"  Exposure time (s), > 0. Required by this class; a detector family may
 ///                   accept another timing instead (NISP: "macc", see nisp::ScenerySequencer).
 ///   "output"        File the exposure is written to (replaced if it exists). Without it the
