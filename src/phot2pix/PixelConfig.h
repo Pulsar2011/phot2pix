@@ -167,7 +167,9 @@ namespace phot2pix
             auto it = m_params.find(key);
             if (it == m_params.end())
                 throw std::out_of_range("PixelConfig: missing key '" + key + "'");
-            return std::visit([&key](const auto& v) -> double {
+
+            return std::visit([&key](const auto& v) -> double
+            {
                 using T = std::decay_t<decltype(v)>;
                 if constexpr (std::is_convertible_v<T, double>)
                     return static_cast<double>(v);
@@ -196,6 +198,24 @@ namespace phot2pix
         double getAsDouble(const std::string& key, double defaultVal) const noexcept
         {
             try { return getAsDouble(key); } catch (...) { return defaultVal; }
+        }
+
+        /// @brief Stored value cast to float, whatever the stored numeric type (see getAsDouble()).
+        /// @param key Key.
+        /// @throws std::out_of_range     if key is absent.
+        /// @throws std::invalid_argument if the stored value is a string.
+        /// @throws json::type_error      if it is a JSON array or object.
+        float getAsFloat(const std::string& key) const
+        {
+            return static_cast<float>(getAsDouble(key));
+        }
+
+        /// @brief Non-throwing overload: defaultVal if the key is absent or not numeric.
+        /// @param key        Key.
+        /// @param defaultVal Value returned when key is absent or not numeric.
+        float getAsFloat(const std::string& key, float defaultVal) const noexcept
+        {
+            try { return getAsFloat(key); } catch (...) { return defaultVal; }
         }
 
         /// @brief Serialize back to a nlohmann::json object.
