@@ -45,7 +45,7 @@ namespace phot2pix
             void _validateState();
             double m_darkCurrent; ///< Dark current in electrons per second
             double m_readNoise; ///< Read noise in electrons
-            double m_gain; ///< Gain in electrons per ADU
+            double m_gain; ///< Gain in electrons per ADU [e-/ADU]
             double m_quantumEfficiency; ///< Quantum efficiency (0.0 to 1.0)
             double m_KTCnoise; ///< KTC noise in electrons
             double m_baseline; ///< Baseline in ADU
